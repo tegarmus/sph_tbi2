@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Generator SPH Otomatis — PT Tirta Bhumi Indonesia</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            primary: {
+              DEFAULT: '#1E40AF',
+              hover: '#1D4ED8',
+              dark: '#0F172A',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- html2canvas & jsPDF CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F3F4F6;
+      color: #0F172A;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ATURAN MUTLAK LOGO ASLI: TANPA FILTER, TANPA CROP, TANPA STRETCH */
+    .tbi-exact-logo {
+      filter: none !important;
+      object-fit: contain !important;
+      width: auto !important;
+      max-width: 100% !important;
+      display: block !important;
+    }
+
+    /* Scrollbar rapi */
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+    /* Kertas A4 presisi (210mm x 297mm @96dpi ≈ 794px x 1123px) */
+    .a4-page {
+      width: 794px;
+      min-height: 1123px;
+      height: 1123px;
+      background: #FFFFFF;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 18px 36px -12px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Tabel SPH presisi tajam */
+    .sph-doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.2px;
+      line-height: 1.4;
+    }
+    .sph-doc-table th {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      font-weight: 600;
+      padding: 8px 9px;
+      border: 1px solid #0F172A;
+      text-align: center;
+      font-size: 10.8px;
+    }
+    .sph-doc-table td {
+      padding: 7px 9px;
+      border: 1px solid #CBD5E1;
+      color: #1E293B;
+      vertical-align: middle;
+    }
+    .sph-doc-table tr.row-ppn td {
+      background-color: #F8FAFC;
+      font-weight: 600;
+      color: #334155;
+    }
+    .sph-doc-table tr.row-total td {
+      background-color: #F3F4F6;
+      font-weight: 700;
+      color: #0F172A;
+      border-top: 2px solid #0F172A;
+      border-bottom: 2px solid #0F172A;
+      font-size: 11.8px;
+    }
+
+    /* Toast animation */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-item { animation: toastIn 0.2s ease-out forwards; }
+
+    /* Print presisi A4 */
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+      html, body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 210mm !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      .no-print { display: none !important; }
+      #view-builder { display: block !important; height: auto !important; overflow: visible !important; }
+      #preview-panel { display: block !important; width: 210mm !important; height: auto !important; background: #FFFFFF !important; overflow: visible !important; }
+      #preview-scroll-container { display: block !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+      #preview-zoom-wrapper {
+        display: block !important;
+        transform: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        gap: 0 !important;
+        width: 210mm !important;
+      }
+      .a4-page {
+        width: 210mm !important;
+        height: 297mm !important;
+        min-height: 297mm !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .a4-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#F3F4F6] lg:h-screen lg:overflow-hidden">
+
+  <!-- INPUT FILE LOGO GLOBAL (TERSEMBUNYI, DIPAKAI OLEH SEMUA SLOT KLIK LOGO) -->
+  <input type="file" id="global-logo-file-input" accept="image/*" class="hidden" onchange="handleLogoFileSelect(event)" />
+
+  <!-- ========================================================= -->
+  <!-- TOP NAVIGATION BAR (HITAM SOLID #000000)                  -->
+  <!-- ========================================================= -->
+  <header class="no-print bg-[#000000] text-white sticky top-0 z-40 border-b border-neutral-800 shrink-0">
+    <div class="px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
+      <!-- Kiri: Logo Asli + Judul Aplikasi -->
+      <div class="flex items-center gap-3 min-w-0 shrink-0">
+        <div id="navbar-logo-container" onclick="triggerLogoUpload()" title="Klik untuk memilih/mengganti file logo asli Tirta_Bhumi_Indonesia_white.png" class="bg-[#000000] flex items-center justify-center cursor-pointer shrink-0 select-none">
+          <!-- Diisi elemen <img> asli oleh JS -->
+        </div>
+        <div class="hidden sm:flex flex-col border-l border-neutral-700 pl-3 leading-tight">
+          <span class="text-xs font-bold tracking-wider uppercase text-white">SISTEM GENERATOR SPH</span>
+          <span class="text-[11px] text-neutral-400">PT Tirta Bhumi Indonesia</span>
+        </div>
+      </div>
+
+      <!-- Tengah: 4 Tab Navigasi Bersih -->
+      <nav class="hidden md:flex items-center gap-1 bg-neutral-900 p-1 rounded-lg border border-neutral-800">
+        <button type="button" data-main-tab="builder" onclick="switchMainView('builder')" class="main-nav-btn px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap">
+          Buat SPH Baru
+        </button>
+        <button type="button" data-main-tab="list" onclick="switchMainView('list')" class="main-nav-btn px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap inline-flex items-center gap-1.5">
+          <span>Daftar SPH</span>
+          <span id="nav-sph-count" class="bg-neutral-700 text-neutral-200 text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button type="button" data-main-tab="templates" onclick="switchMainView('templates')" class="main-nav-btn px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap">
+          Template Paket
+        </button>
+        <button type="button" data-main-tab="downloads" onclick="switchMainView('downloads')" class="main-nav-btn px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap">
+          Riwayat Unduhan
+        </button>
+      </nav>
+
+      <!-- Kanan: Status Logo Asli + Profil Penandatangan Dinamis -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="triggerLogoUpload()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-100 transition">
+          <span id="navbar-logo-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span class="hidden sm:inline">Logo Asli</span>
+        </button>
+
+        <div class="hidden xl:flex items-center gap-2 pl-2 border-l border-neutral-800">
+          <div class="w-7 h-7 rounded-full bg-[#1E40AF] text-white text-[11px] font-bold flex items-center justify-center" id="nav-signer-avatar">MM</div>
+          <div class="leading-tight">
+            <div class="text-xs font-semibold text-white max-w-[140px] truncate" id="nav-signer-name">Muhammad Mastur</div>
+            <div class="text-[10px] text-neutral-400 max-w-[140px] truncate" id="nav-signer-role">Direktur Utama</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-Navigasi Mobile (4 tab horizontal) -->
+    <div class="md:hidden flex items-center gap-1 px-3 pb-2 overflow-x-auto custom-scroll border-t border-neutral-900 pt-2">
+      <button type="button" data-main-tab="builder" onclick="switchMainView('builder')" class="main-nav-btn px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap transition">Buat SPH Baru</button>
+      <button type="button" data-main-tab="list" onclick="switchMainView('list')" class="main-nav-btn px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap transition">Daftar SPH</button>
+      <button type="button" data-main-tab="templates" onclick="switchMainView('templates')" class="main-nav-btn px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap transition">Template Paket</button>
+      <button type="button" data-main-tab="downloads" onclick="switchMainView('downloads')" class="main-nav-btn px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap transition">Riwayat Unduhan</button>
+    </div>
+  </header>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: BUAT SPH BARU (SPLIT-SCREEN)                      -->
+  <!-- ========================================================= -->
+  <div id="view-builder" class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Toggle Mobile: Form vs Preview -->
+    <div class="no-print lg:hidden bg-white border-b border-gray-200 px-3 py-2 flex items-center gap-2 shrink-0">
+      <button type="button" id="mob-btn-editor" onclick="switchMobilePanel('editor')" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-[#0F172A] text-white transition">Form Input</button>
+      <button type="button" id="mob-btn-preview" onclick="switchMobilePanel('preview')" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 transition">Pratinjau A4</button>
+    </div>
+
+    <!-- PANEL KIRI: FORM INPUT SURAT PENAWARAN HARGA -->
+    <aside id="editor-panel" class="no-print w-full lg:w-[50%] xl:w-[48%] bg-white border-r border-gray-200 flex flex-col h-full overflow-hidden shrink-0">
+      <!-- Header Form + 4 Pill Navigasi Cepat -->
+      <div class="px-4 sm:px-5 pt-3.5 pb-3 border-b border-gray-200 bg-white shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h1 class="text-xs sm:text-sm font-bold tracking-wide text-[#0F172A] uppercase">FORM INPUT SURAT PENAWARAN HARGA</h1>
+          <span id="autosave-indicator" class="inline-flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Tersimpan otomatis
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-0.5">
+          <button type="button" onclick="scrollToSection('sec-detail')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-blue-50 text-[#1E40AF] border border-blue-200 hover:bg-blue-100 whitespace-nowrap transition">1. Detail Surat</button>
+          <button type="button" onclick="scrollToSection('sec-paket')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 whitespace-nowrap transition">2. Paket &amp; Biaya</button>
+          <button type="button" onclick="scrollToSection('sec-note')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 whitespace-nowrap transition">3. S&amp;K &amp; Catatan</button>
+          <button type="button" onclick="scrollToSection('sec-ttd')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 whitespace-nowrap transition">4. TTD &amp; Logo</button>
+        </div>
+      </div>
+
+      <!-- Konten Form Scrollable -->
+      <div id="editor-scroll-body" class="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-6 custom-scroll">
+        <!-- Dirender dinamis oleh JS -->
+      </div>
+
+      <!-- Sticky Footer Bar Aksi -->
+      <div class="px-4 sm:px-5 py-3 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="saveCurrentSPH()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 transition">
+            Simpan Draft
+          </button>
+          <button type="button" onclick="createNewSPH()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 transition">
+            Baru (+1)
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="handlePrintAction()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white hover:bg-gray-100 text-[#1E40AF] border border-blue-200 transition">
+            Cetak / Print
+          </button>
+          <button type="button" id="btn-download-pdf" onclick="exportToPDF()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white shadow-sm transition active:scale-[0.98]">
+            <span id="btn-download-text">Download PDF (A4)</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- PANEL KANAN: PRATINJAU DOKUMEN (A4) -->
+    <main id="preview-panel" class="hidden lg:flex flex-1 flex-col bg-[#E5E7EB] overflow-hidden h-full">
+      <!-- Toolbar Preview -->
+      <div class="no-print bg-white border-b border-gray-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-3">
+          <div>
+            <div class="text-xs font-bold text-[#0F172A] uppercase tracking-wide">PRATINJAU DOKUMEN (A4)</div>
+            <div id="preview-page-info" class="text-[11px] text-gray-500">Halaman 1 dari 1</div>
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-md border border-gray-200 cursor-pointer select-none">
+            <input type="checkbox" id="quick-cover-toggle" onchange="toggleBoolOption('includeCover', this.checked)" class="rounded text-[#1E40AF]" />
+            <span>Mode Cover</span>
+          </label>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-lg border border-gray-200">
+          <button type="button" onclick="stepZoom(-0.1)" class="px-2 py-1 text-xs font-bold text-gray-600 hover:text-gray-900 rounded" title="Zoom Out">&minus;</button>
+          <select id="zoom-select" onchange="setZoom(this.value)" class="text-xs font-semibold bg-white border border-gray-200 rounded px-2 py-1 text-gray-800 focus:outline-none">
+            <option value="fit" selected>Fit</option>
+            <option value="0.6">60%</option>
+            <option value="0.75">75%</option>
+            <option value="0.85">85%</option>
+            <option value="1">100%</option>
+          </select>
+          <button type="button" onclick="stepZoom(0.1)" class="px-2 py-1 text-xs font-bold text-gray-600 hover:text-gray-900 rounded" title="Zoom In">+</button>
+          <button type="button" onclick="setZoom('fit')" class="px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-white rounded transition">Fit</button>
+        </div>
+      </div>
+
+      <!-- Canvas Scrollable A4 -->
+      <div id="preview-scroll-container" class="flex-1 overflow-auto p-6 flex justify-center items-start custom-scroll">
+        <div id="preview-zoom-wrapper" class="flex flex-col items-center gap-8 origin-top transition-transform duration-150">
+          <!-- Halaman .a4-page dirender di sini -->
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: DAFTAR SPH                                        -->
+  <!-- ========================================================= -->
+  <section id="view-list" class="hidden no-print flex-1 overflow-y-auto p-4 sm:p-6 custom-scroll">
+    <div class="max-w-6xl mx-auto space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-[#0F172A]">Daftar SPH Tersimpan</h2>
+          <p class="text-xs text-gray-500">Kelola arsip surat penawaran harga Anda di perangkat ini.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportArchiveJSON()" class="px-3 py-2 text-xs font-semibold bg-white hover:bg-gray-50 border border-gray-300 rounded-lg transition">Ekspor JSON (Backup)</button>
+          <label class="px-3 py-2 text-xs font-semibold bg-white hover:bg-gray-50 border border-gray-300 rounded-lg cursor-pointer transition">
+            Impor JSON
+            <input type="file" accept=".json" class="hidden" onchange="importArchiveJSON(event)" />
+          </label>
+          <button type="button" onclick="createNewSPH(); switchMainView('builder');" class="px-3.5 py-2 text-xs font-semibold bg-[#1E40AF] hover:bg-[#1D4ED8] text-white rounded-lg transition">+ SPH Baru</button>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
+        <div class="p-3.5 border-b border-gray-200">
+          <input type="text" id="list-search-input" oninput="renderSPHListTable()" placeholder="Cari nomor surat, tujuan, instansi, atau perihal..." class="w-full sm:w-80 px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                <th class="py-3 px-4">No. Surat</th>
+                <th class="py-3 px-4">Tanggal</th>
+                <th class="py-3 px-4">Tujuan / Instansi</th>
+                <th class="py-3 px-4">Perihal</th>
+                <th class="py-3 px-4 text-right">Total Biaya</th>
+                <th class="py-3 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="sph-list-tbody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 3: TEMPLATE PAKET                                    -->
+  <!-- ========================================================= -->
+  <section id="view-templates" class="hidden no-print flex-1 overflow-y-auto p-4 sm:p-6 custom-scroll">
+    <div class="max-w-6xl mx-auto space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-[#0F172A]">Template Paket Layanan</h2>
+          <p class="text-xs text-gray-500">Pilih preset paket siap pakai untuk mempercepat pembuatan SPH.</p>
+        </div>
+        <button type="button" onclick="saveActivePackageAsTemplate()" class="px-3.5 py-2 text-xs font-semibold bg-[#1E40AF] hover:bg-[#1D4ED8] text-white rounded-lg transition">
+          + Simpan Paket Aktif sebagai Template
+        </button>
+      </div>
+      <div id="templates-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 4: RIWAYAT UNDUHAN                                   -->
+  <!-- ========================================================= -->
+  <section id="view-downloads" class="hidden no-print flex-1 overflow-y-auto p-4 sm:p-6 custom-scroll">
+    <div class="max-w-6xl mx-auto space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-[#0F172A]">Riwayat Unduhan &amp; Cetak</h2>
+          <p class="text-xs text-gray-500">Catatan otomatis setiap PDF yang diunduh atau dicetak.</p>
+        </div>
+        <button type="button" onclick="clearDownloadLogs()" class="px-3 py-2 text-xs font-semibold bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg transition">Bersihkan Log</button>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                <th class="py-3 px-4">Waktu</th>
+                <th class="py-3 px-4">Tipe</th>
+                <th class="py-3 px-4">Nomor Surat</th>
+                <th class="py-3 px-4">Tujuan</th>
+                <th class="py-3 px-4 text-right">Total</th>
+                <th class="py-3 px-4">Nama File</th>
+                <th class="py-3 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="download-log-tbody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- MODAL KONFIRMASI KUSTOM (PENGGANTI alert/confirm)         -->
+  <!-- ========================================================= -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 border border-gray-200">
+      <h3 id="confirm-title" class="text-sm font-bold text-[#0F172A] mb-1">Konfirmasi</h3>
+      <p id="confirm-message" class="text-xs text-gray-600 leading-relaxed mb-5"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeConfirm()" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition">Batal</button>
+        <button type="button" id="confirm-yes-btn" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white transition">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ========================================================= -->
+  <!-- JAVASCRIPT UTAMA                                          -->
+  <!-- ========================================================= -->
+  <script>
+    // Kunci localStorage (WAJIB sesuai spesifikasi)
+    const KEY_LOGO_DATAURL = 'tbi_exact_logo_dataurl';
+    const KEY_LOGO_META    = 'tbi_exact_logo_meta';
+    const KEY_DRAFT        = 'tbi_sph_v2_draft';
+    const KEY_ARCHIVE      = 'tbi_sph_v2_archive';
+    const KEY_TEMPLATES    = 'tbi_sph_v2_templates';
+    const KEY_DOWNLOADS    = 'tbi_sph_v2_downloads';
+    const KEY_SIG_DATAURL  = 'tbi_sph_v2_signature';
+
+    const DEFAULT_OPENING = 'Bersama surat ini, kami dari PT Tirta Bhumi Indonesia atau (PT.TBI) bermaksud mengajukan penawaran harga untuk solusi yang telah kita diskusikan. Sebagai penegasan bahwa PT.TBI bukan ISP Internet Service Provider, PT.TBI berlaku sebagai mitra manage service layanan internet atau manage perangkat Router, switch, access point yang dimana diminta oleh pihak pelanggan sekaligus sebagai perwakilan pembayaran internet pelanggan.';
+    const DEFAULT_CLOSING = 'Demikian surat penawaran ini kami sampaikan. Kami berharap dapat menjalin kerja sama yang baik dengan perusahaan Bapak/Ibu. Atas perhatian dan kesempatannya, kami ucapkan terima kasih.';
+
+    const MONTHS_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    const SATUAN_OPTIONS = ['Mbps','Unit','Set','Lot','Bulan','Ls','Titik','Meter'];
+
+    function uid() {
+      return 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+    }
+
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function parseNum(val) {
+      if (typeof val === 'number') return isFinite(val) ? val : 0;
+      const cleaned = String(val ?? '').replace(/[^0-9]/g, '');
+      return cleaned ? parseInt(cleaned, 10) : 0;
+    }
+
+    function formatRupiah(num) {
+      const n = Math.round(Number(num) || 0);
+      return 'Rp' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function formatTanggalID(iso) {
+      if (!iso || !iso.includes('-')) return iso || '-';
+      const [y, m, d] = iso.split('-');
+      const mi = parseInt(m, 10);
+      const di = parseInt(d, 10);
+      if (isNaN(mi) || isNaN(di) || mi < 1 || mi > 12) return iso;
+      return `${di} ${MONTHS_ID[mi - 1]} ${y}`;
+    }
+
+    function terbilang(angka) {
+      const n = Math.floor(Math.abs(Number(angka) || 0));
+      const satuan = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+      function w(x) {
+        if (x < 12) return satuan[x];
+        if (x < 20) return w(x - 10) + ' belas';
+        if (x < 100) return w(Math.floor(x / 10)) + ' puluh' + (x % 10 ? ' ' + w(x % 10) : '');
+        if (x < 200) return 'seratus' + (x % 100 ? ' ' + w(x % 100) : '');
+        if (x < 1000) return w(Math.floor(x / 100)) + ' ratus' + (x % 100 ? ' ' + w(x % 100) : '');
+        if (x < 2000) return 'seribu' + (x % 1000 ? ' ' + w(x % 1000) : '');
+        if (x < 1000000) return w(Math.floor(x / 1000)) + ' ribu' + (x % 1000 ? ' ' + w(x % 1000) : '');
+        if (x < 1000000000) return w(Math.floor(x / 1000000)) + ' juta' + (x % 1000000 ? ' ' + w(x % 1000000) : '');
+        if (x < 1000000000000) return w(Math.floor(x / 1000000000)) + ' miliar' + (x % 1000000000 ? ' ' + w(x % 1000000000) : '');
+        return w(Math.floor(x / 1000000000000)) + ' triliun' + (x % 1000000000000 ? ' ' + w(x % 1000000000000) : '');
+      }
+      if (n === 0) return 'Nol Rupiah';
+      return w(n).replace(/\s+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase()) + ' Rupiah';
+    }
+
+    // Data Default Akurat sesuai PDF SD ISLAM DIPONEGORO.pdf
+    function createDefaultSPH() {
+      return {
+        nomorSurat: '0112/TBI-13/12/2026',
+        lampiran: '3 Berkas',
+        perihal: 'Penawaran Harga OTC dan Recurring',
+        tanggalSurat: '2026-12-13',
+        kepadaYth: 'Kepala Sekolah',
+        instansi: 'SD Islam Diponegoro',
+        showInstansiInLetter: false,
+        tempat: 'di tempat',
+        paragrafPembuka: DEFAULT_OPENING,
+        abonemenLabel: 'Abonemen', // 'Abonemen' | 'Abodemen'
+        packages: [
+          {
+            id: uid(),
+            title: 'Paket Internet Bundling Router & AccesPoint',
+            mode: 'bundling', // 'bundling' | 'per-item'
+            taxMode: 'include', // 'include' | 'exclude' | 'none'
+            taxRate: 11,
+            psbSeparate: true,
+            biayaPSB: 500000,
+            targetTotalInclude: 3500000,
+            dppExclude: 3153153,
+            items: [
+              { id: uid(), produk: 'INDIBIZ NETMONK', bandwidth: '100', qty: '2', satuan: 'Mbps', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Router', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Switch Hub', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Access Point', bandwidth: '-', qty: '4', satuan: 'Unit', psb: 0, abonemen: 0 },
+            ],
+          }
+        ],
+        noteTitle: 'Note: Sistem sewa perangkat',
+        notes: [
+          'Masa kontrak 36 bulan',
+          'Teknisi berkunjung 1 bulan sekali',
+          'Free manage service di jam operasional (08.00-16.00)',
+          'Perangkat Hak milik PT.TIRTA BHUMI INDONESIA',
+          'PT.TBI akan melakukan pekerjaan H+7 setelah menerima SPK (surat perintah kerja) dari pihak pelanggan'
+        ],
+        terms: [
+          'Masa Berlaku: Penawaran ini berlaku selama 20 hari sejak tanggal surat terbit.'
+        ],
+        paragrafPenutup: DEFAULT_CLOSING,
+        namaPenandatangan: 'Muhammad Mastur',
+        jabatanPenandatangan: 'Direktur Utama',
+        namaPerusahaan: 'PT Tirta Bhumi Indonesia',
+        includeCover: false,
+        forcePageBreakBeforeNote: false,
+        showFooter: true,
+        showTerbilang: false,
+        headerStyle: 'banner', // 'banner' | 'box-left'
+        logoHeightKop: 46,
+        logoHeightNavbar: 34,
+      };
+    }
+
+    function createDefaultTemplates() {
+      return [
+        {
+          id: 'tpl_1',
+          name: 'Paket Internet Bundling Router & AccesPoint',
+          desc: '100 Mbps INDIBIZ NETMONK, 2 Router, 2 Switch Hub, 4 Access Point. PSB Rp500.000, Total Rp3.500.000 inc. PPN.',
+          pkg: {
+            title: 'Paket Internet Bundling Router & AccesPoint',
+            mode: 'bundling',
+            taxMode: 'include',
+            taxRate: 11,
+            psbSeparate: true,
+            biayaPSB: 500000,
+            targetTotalInclude: 3500000,
+            dppExclude: 3153153,
+            items: [
+              { id: uid(), produk: 'INDIBIZ NETMONK', bandwidth: '100', qty: '2', satuan: 'Mbps', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Router', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Switch Hub', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Access Point', bandwidth: '-', qty: '4', satuan: 'Unit', psb: 0, abonemen: 0 },
+            ],
+          }
+        },
+        {
+          id: 'tpl_2',
+          name: 'Paket Manage Service Sekolah Menengah',
+          desc: '200 Mbps Dedicated, 1 Router Enterprise, 2 Switch PoE, 8 Access Point.',
+          pkg: {
+            title: 'Paket Manage Service Sekolah Menengah',
+            mode: 'bundling',
+            taxMode: 'include',
+            taxRate: 11,
+            psbSeparate: true,
+            biayaPSB: 1000000,
+            targetTotalInclude: 6500000,
+            dppExclude: 5855856,
+            items: [
+              { id: uid(), produk: 'Internet Dedicated', bandwidth: '200', qty: '1', satuan: 'Mbps', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Router Enterprise', bandwidth: '-', qty: '1', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Switch PoE', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Access Point', bandwidth: '-', qty: '8', satuan: 'Unit', psb: 0, abonemen: 0 },
+            ],
+          }
+        },
+        {
+          id: 'tpl_3',
+          name: 'Paket Office Wi-Fi Essential',
+          desc: '50 Mbps, 1 Router, 2 Access Point — solusi hemat untuk kantor kecil.',
+          pkg: {
+            title: 'Paket Office Wi-Fi Essential',
+            mode: 'bundling',
+            taxMode: 'include',
+            taxRate: 11,
+            psbSeparate: true,
+            biayaPSB: 350000,
+            targetTotalInclude: 1500000,
+            dppExclude: 1351351,
+            items: [
+              { id: uid(), produk: 'Layanan Internet Bisnis', bandwidth: '50', qty: '1', satuan: 'Mbps', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Router', bandwidth: '-', qty: '1', satuan: 'Unit', psb: 0, abonemen: 0 },
+              { id: uid(), produk: 'Access Point', bandwidth: '-', qty: '2', satuan: 'Unit', psb: 0, abonemen: 0 },
+            ],
+          }
+        }
+      ];
+    }
+
+    // State global
+    let state = createDefaultSPH();
+    let currentView = 'builder';
+    let currentZoom = 'fit';
+    let logoStatus = { loaded: false, isDataURL: false, fileName: 'Tirta_Bhumi_Indonesia_white.png' };
+    let signatureDataURL = '';
+    let confirmAction = null;
+
+    // =========================================================================
+    // MANAJEMEN LOGO ASLI (100% TANPA SVG, TANPA FILTER, TANPA MODIFIKASI)
+    // =========================================================================
+    function getLogoSource() {
+      const savedDataURL = localStorage.getItem(KEY_LOGO_DATAURL);
+      if (savedDataURL) return { src: savedDataURL, isDataURL: true };
+      return { src: 'Tirta_Bhumi_Indonesia_white.png', isDataURL: false };
+    }
+
+    function triggerLogoUpload() {
+      document.getElementById('global-logo-file-input').click();
+    }
+
+    function handleLogoFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      processLogoFile(file);
+      event.target.value = '';
+    }
+
+    function processLogoFile(file) {
+      // Baca murni dengan FileReader.readAsDataURL tanpa canvas resize / kompresi / re-encoding byte
+      const reader = new FileReader();
+      reader.onload = e => {
+        const rawDataURL = e.target.result;
+        try {
+          localStorage.setItem(KEY_LOGO_DATAURL, rawDataURL);
+          localStorage.setItem(KEY_LOGO_META, JSON.stringify({ fileName: file.name, size: file.size }));
+          logoStatus = { loaded: true, isDataURL: true, fileName: file.name };
+          updateNavbarLogoAndStatus();
+          renderEditorForm();
+          renderPreview();
+          showToast(`Logo asli "${file.name}" berhasil dipasang!`, 'success');
+        } catch (err) {
+          showToast('File logo terlalu besar untuk localStorage browser.', 'error');
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetLogoToLocalPath() {
+      localStorage.removeItem(KEY_LOGO_DATAURL);
+      localStorage.removeItem(KEY_LOGO_META);
+      logoStatus = { loaded: false, isDataURL: false, fileName: 'Tirta_Bhumi_Indonesia_white.png' };
+      updateNavbarLogoAndStatus();
+      renderEditorForm();
+      renderPreview();
+      showToast('Sumber logo dikembalikan ke Tirta_Bhumi_Indonesia_white.png', 'info');
+    }
+
+    function buildLogoImgHTML(heightPx, extraClass = '') {
+      const { src } = getLogoSource();
+      return `
+        <img
+          src="${src}"
+          alt="Tirta Bhumi Indonesia"
+          class="tbi-exact-logo ${extraClass}"
+          style="height:${heightPx}px; max-height:${heightPx}px;"
+          onload="this.style.display='block'; const fb=this.nextElementSibling; if(fb) fb.style.display='none';"
+          onerror="this.style.display='none'; const fb=this.nextElementSibling; if(fb) fb.style.display='inline-flex';"
+        />
+        <button
+          type="button"
+          onclick="event.stopPropagation(); triggerLogoUpload();"
+          style="display:none; height:${Math.max(28, heightPx)}px;"
+          class="items-center gap-1.5 px-3 rounded border border-dashed border-neutral-500 text-neutral-200 hover:border-white hover:text-white text-[11px] font-medium bg-black transition whitespace-nowrap"
+        >
+          <span>&#8679;</span>
+          <span>+ Pilih Logo Asli (PNG)</span>
+        </button>
+      `;
+    }
+
+    function updateNavbarLogoAndStatus() {
+      const container = document.getElementById('navbar-logo-container');
+      const dot = document.getElementById('navbar-logo-dot');
+      if (container) container.innerHTML = buildLogoImgHTML(state.logoHeightNavbar || 34);
+      const savedDataURL = localStorage.getItem(KEY_LOGO_DATAURL);
+      if (dot) {
+        dot.className = savedDataURL
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : 'w-2 h-2 rounded-full bg-amber-400';
+      }
+      const metaRaw = localStorage.getItem(KEY_LOGO_META);
+      if (savedDataURL && metaRaw) {
+        try {
+          const meta = JSON.parse(metaRaw);
+          logoStatus = { loaded: true, isDataURL: true, fileName: meta.fileName || 'Logo Upload' };
+        } catch (_) {}
+      }
+    }
+
+    // =========================================================================
+    // KALKULASI HARGA & PPN
+    // =========================================================================
+    function calcPackage(pkg) {
+      let basePSB = 0;
+      let baseAbonemen = 0;
+
+      if (pkg.mode === 'per-item') {
+        (pkg.items || []).forEach(it => {
+          basePSB += Number(it.psb) || 0;
+          baseAbonemen += Number(it.abonemen) || 0;
+        });
+      } else {
+        basePSB = Number(pkg.biayaPSB) || 0;
+        baseAbonemen = pkg.taxMode === 'include'
+          ? (Number(pkg.targetTotalInclude) || 0)
+          : (Number(pkg.dppExclude) || 0);
+      }
+
+      const rate = (Number(pkg.taxRate) || 0) / 100;
+      const taxSubject = pkg.psbSeparate ? baseAbonemen : (baseAbonemen + basePSB);
+
+      let dpp = taxSubject;
+      let ppn = 0;
+      let total = taxSubject;
+
+      if (pkg.taxMode === 'include' && rate > 0) {
+        dpp = Math.round(taxSubject / (1 + rate));
+        ppn = taxSubject - dpp;
+        total = taxSubject;
+      } else if (pkg.taxMode === 'exclude' && rate > 0) {
+        dpp = taxSubject;
+        ppn = Math.round(taxSubject * rate);
+        total = taxSubject + ppn;
+      } else {
+        dpp = taxSubject;
+        ppn = 0;
+        total = taxSubject;
+      }
+
+      return { basePSB, dpp, ppn, total };
+    }
+
+    function getGrandTotal() {
+      return (state.packages || []).reduce((sum, p) => sum + calcPackage(p).total, 0);
+    }
+
+    // =========================================================================
+    // AUTO-SAVE & STORAGE
+    // =========================================================================
+    function saveDraft() {
+      try {
+        localStorage.setItem(KEY_DRAFT, JSON.stringify(state));
+        const el = document.getElementById('autosave-indicator');
+        if (el) el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Tersimpan otomatis`;
+      } catch (e) {}
+    }
+
+    function getArchive() {
+      try { return JSON.parse(localStorage.getItem(KEY_ARCHIVE) || '[]'); } catch { return []; }
+    }
+    function setArchive(list) {
+      localStorage.setItem(KEY_ARCHIVE, JSON.stringify(list));
+      document.getElementById('nav-sph-count').textContent = list.length;
+    }
+
+    function getTemplates() {
+      try {
+        const raw = localStorage.getItem(KEY_TEMPLATES);
+        return raw ? JSON.parse(raw) : createDefaultTemplates();
+      } catch { return createDefaultTemplates(); }
+    }
+    function setTemplates(list) {
+      localStorage.setItem(KEY_TEMPLATES, JSON.stringify(list));
+    }
+
+    function getDownloadLogs() {
+      try { return JSON.parse(localStorage.getItem(KEY_DOWNLOADS) || '[]'); } catch { return []; }
+    }
+    function addDownloadLog(type, fileName) {
+      const logs = getDownloadLogs();
+      logs.unshift({
+        id: uid(),
+        time: new Date().toLocaleString('id-ID'),
+        type,
+        nomor: state.nomorSurat,
+        tujuan: state.instansi || state.kepadaYth,
+        total: getGrandTotal(),
+        fileName,
+        snapshot: JSON.parse(JSON.stringify(state)),
+      });
+      localStorage.setItem(KEY_DOWNLOADS, JSON.stringify(logs));
+    }
+
+    function loadApp() {
+      try {
+        const draft = localStorage.getItem(KEY_DRAFT);
+        if (draft) state = { ...createDefaultSPH(), ...JSON.parse(draft) };
+        signatureDataURL = localStorage.getItem(KEY_SIG_DATAURL) || '';
+        if (getArchive().length === 0) {
+          setArchive([{
+            id: uid(),
+            savedAt: new Date().toISOString(),
+            nomor: state.nomorSurat,
+            tanggal: state.tanggalSurat,
+            tujuan: state.instansi || state.kepadaYth,
+            perihal: state.perihal,
+            total: getGrandTotal(),
+            data: JSON.parse(JSON.stringify(state)),
+          }]);
+        } else {
+          document.getElementById('nav-sph-count').textContent = getArchive().length;
+        }
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // TOAST & CONFIRM MODAL
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const cls = type === 'success'
+        ? 'bg-emerald-700 text-white border-emerald-600'
+        : type === 'error'
+          ? 'bg-red-700 text-white border-red-600'
+          : 'bg-[#0F172A] text-white border-neutral-700';
+      const el = document.createElement('div');
+      el.className = `toast-item pointer-events-auto px-4 py-2.5 rounded-lg text-xs font-medium shadow-lg border ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 3000);
+    }
+
+    function openConfirm(title, message, onYes) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmAction = onYes;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+    function closeConfirm() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmAction = null;
+    }
+    document.getElementById('confirm-yes-btn').addEventListener('click', () => {
+      if (typeof confirmAction === 'function') confirmAction();
+      closeConfirm();
+    });
+
+    // =========================================================================
+    // NAVIGASI UTAMA & MOBILE
+    // =========================================================================
+    function switchMainView(view) {
+      currentView = view;
+      ['builder','list','templates','downloads'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== view);
+      });
+      document.querySelectorAll('.main-nav-btn').forEach(btn => {
+        const active = btn.dataset.mainTab === view;
+        btn.className = `main-nav-btn px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap inline-flex items-center gap-1.5 ${
+          active ? 'bg-[#1E40AF] text-white' : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+        }`;
+      });
+      if (view === 'list') renderSPHListTable();
+      if (view === 'templates') renderTemplatesGrid();
+      if (view === 'downloads') renderDownloadLogs();
+      if (view === 'builder') applyZoom();
+    }
+
+    function switchMobilePanel(panel) {
+      const ed = document.getElementById('editor-panel');
+      const pr = document.getElementById('preview-panel');
+      const bEd = document.getElementById('mob-btn-editor');
+      const bPr = document.getElementById('mob-btn-preview');
+      if (panel === 'preview') {
+        ed.classList.add('hidden'); ed.classList.remove('flex');
+        pr.classList.remove('hidden'); pr.classList.add('flex');
+        bPr.className = 'flex-1 py-2 text-xs font-semibold rounded-lg bg-[#0F172A] text-white transition';
+        bEd.className = 'flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 transition';
+        applyZoom();
+      } else {
+        pr.classList.add('hidden'); pr.classList.remove('flex');
+        ed.classList.remove('hidden'); ed.classList.add('flex');
+        bEd.className = 'flex-1 py-2 text-xs font-semibold rounded-lg bg-[#0F172A] text-white transition';
+        bPr.className = 'flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 transition';
+      }
+    }
+
+    function scrollToSection(id) {
+      const target = document.getElementById(id);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // =========================================================================
+    // ZOOM PREVIEW
+    // =========================================================================
+    function setZoom(val) {
+      currentZoom = val;
+      const sel = document.getElementById('zoom-select');
+      if (sel && ['fit','0.6','0.75','0.85','1'].includes(String(val))) sel.value = String(val);
+      applyZoom();
+    }
+    function stepZoom(delta) {
+      const base = currentZoom === 'fit' ? 0.7 : Number(currentZoom) || 0.75;
+      const next = Math.min(1.25, Math.max(0.4, Math.round((base + delta) * 100) / 100));
+      currentZoom = next;
+      applyZoom();
+    }
+    function applyZoom() {
+      const container = document.getElementById('preview-scroll-container');
+      const wrapper = document.getElementById('preview-zoom-wrapper');
+      if (!container || !wrapper) return;
+      let scale = 0.7;
+      if (currentZoom === 'fit') {
+        const w = container.clientWidth - 48;
+        scale = Math.min(1, Math.max(0.35, w / 794));
+      } else {
+        scale = Number(currentZoom) || 0.75;
+      }
+      wrapper.style.transform = `scale(${scale})`;
+      const count = wrapper.querySelectorAll('.a4-page').length;
+      const rawH = count * 1123 + Math.max(0, count - 1) * 32;
+      wrapper.style.marginBottom = `-${Math.max(0, rawH * (1 - scale))}px`;
+    }
+    window.addEventListener('resize', () => { if (currentZoom === 'fit') applyZoom(); });
+
+    // =========================================================================
+    // RENDER FORM EDITOR (PANEL KIRI)
+    // =========================================================================
+    function renderEditorForm() {
+      const el = document.getElementById('editor-scroll-body');
+      if (!el) return;
+
+      const packagesHTML = state.packages.map((pkg, pIdx) => {
+        const calc = calcPackage(pkg);
+        const letter = String.fromCharCode(65 + pIdx);
+
+        const rowsHTML = pkg.items.map((it, iIdx) => `
+          <tr class="border-b border-gray-200 last:border-b-0 bg-white">
+            <td class="p-1.5 text-center text-[11px] font-semibold text-gray-400 w-7">${iIdx + 1}</td>
+            <td class="p-1.5 min-w-[140px]">
+              <input type="text" value="${escapeHTML(it.produk)}" oninput="updateItem('${pkg.id}','${it.id}','produk',this.value)" class="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:border-[#1E40AF]" />
+            </td>
+            <td class="p-1.5 w-16">
+              <input type="text" value="${escapeHTML(it.bandwidth)}" oninput="updateItem('${pkg.id}','${it.id}','bandwidth',this.value)" class="w-full px-1.5 py-1 text-xs text-center border border-gray-300 rounded focus:outline-none focus:border-[#1E40AF]" />
+            </td>
+            <td class="p-1.5 w-14">
+              <input type="text" value="${escapeHTML(it.qty)}" oninput="updateItem('${pkg.id}','${it.id}','qty',this.value)" class="w-full px-1.5 py-1 text-xs text-center border border-gray-300 rounded focus:outline-none focus:border-[#1E40AF]" />
+            </td>
+            <td class="p-1.5 w-20">
+              <select onchange="updateItem('${pkg.id}','${it.id}','satuan',this.value)" class="w-full px-1 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:border-[#1E40AF]">
+                ${SATUAN_OPTIONS.map(s => `<option value="${s}" ${it.satuan === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </td>
+            ${pkg.mode === 'per-item' ? `
+              <td class="p-1.5 w-24">
+                <input type="number" value="${it.psb}" oninput="updateItem('${pkg.id}','${it.id}','psb',parseNum(this.value))" class="w-full px-1.5 py-1 text-xs text-right font-mono border border-gray-300 rounded" />
+              </td>
+              <td class="p-1.5 w-24">
+                <input type="number" value="${it.abonemen}" oninput="updateItem('${pkg.id}','${it.id}','abonemen',parseNum(this.value))" class="w-full px-1.5 py-1 text-xs text-right font-mono border border-gray-300 rounded" />
+              </td>
+            ` : ''}
+            <td class="p-1.5 text-center w-8">
+              <button type="button" onclick="removeItem('${pkg.id}','${it.id}')" class="text-red-500 hover:text-red-700 font-bold text-sm" title="Hapus baris">&times;</button>
+            </td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="border border-gray-200 rounded-xl p-3.5 bg-gray-50/70 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#0F172A]">Paket ${letter}</span>
+              ${state.packages.length > 1 ? `<button type="button" onclick="removePackage('${pkg.id}')" class="text-[11px] font-semibold text-red-600 hover:underline">Hapus Paket</button>` : ''}
+            </div>
+
+            <input type="text" value="${escapeHTML(pkg.title)}" oninput="updatePackage('${pkg.id}','title',this.value)" placeholder="Judul Paket" class="w-full px-3 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg bg-white focus:outline-none focus:border-[#1E40AF]" />
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex rounded-lg bg-gray-200 p-0.5 text-[11px] font-semibold">
+                <button type="button" onclick="updatePackage('${pkg.id}','mode','bundling',true)" class="px-2.5 py-1 rounded-md transition ${pkg.mode === 'bundling' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-gray-600'}">Bundling</button>
+                <button type="button" onclick="updatePackage('${pkg.id}','mode','per-item',true)" class="px-2.5 py-1 rounded-md transition ${pkg.mode === 'per-item' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-gray-600'}">Per Item</button>
+              </div>
+              <select onchange="updatePackage('${pkg.id}','taxMode',this.value,true)" class="px-2 py-1 text-[11px] font-semibold border border-gray-300 rounded-lg bg-white">
+                <option value="include" ${pkg.taxMode === 'include' ? 'selected' : ''}>PPN Include</option>
+                <option value="exclude" ${pkg.taxMode === 'exclude' ? 'selected' : ''}>PPN Exclude</option>
+                <option value="none" ${pkg.taxMode === 'none' ? 'selected' : ''}>Non-PPN</option>
+              </select>
+              <div class="flex items-center gap-1">
+                <span class="text-[11px] text-gray-500">PPN %</span>
+                <input type="number" step="0.5" value="${pkg.taxRate}" oninput="updatePackage('${pkg.id}','taxRate',Number(this.value)||0)" class="w-12 px-1.5 py-1 text-[11px] font-mono border border-gray-300 rounded bg-white text-center" />
+              </div>
+            </div>
+
+            <div class="overflow-x-auto border border-gray-200 rounded-lg">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-gray-100 border-b border-gray-200 text-[10px] font-bold text-gray-600 uppercase">
+                    <th class="p-1.5 text-center">No</th>
+                    <th class="p-1.5">Produk</th>
+                    <th class="p-1.5 text-center">BW</th>
+                    <th class="p-1.5 text-center">Qty</th>
+                    <th class="p-1.5">Satuan</th>
+                    ${pkg.mode === 'per-item' ? `<th class="p-1.5 text-right">PSB</th><th class="p-1.5 text-right">${state.abonemenLabel}</th>` : ''}
+                    <th class="p-1.5"></th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHTML}</tbody>
+              </table>
+            </div>
+
+            <button type="button" onclick="addItem('${pkg.id}')" class="px-3 py-1.5 text-xs font-semibold text-[#1E40AF] bg-white hover:bg-blue-50 border border-dashed border-blue-300 rounded-lg transition">
+              + Tambah Baris Produk
+            </button>
+
+            ${pkg.mode === 'bundling' ? `
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-gray-200">
+                <div>
+                  <label class="block text-[10px] font-semibold text-gray-600 mb-1">Biaya PSB / OTC (Rp)</label>
+                  <input type="number" value="${pkg.biayaPSB}" oninput="updatePackage('${pkg.id}','biayaPSB',parseNum(this.value))" class="w-full px-2.5 py-1.5 text-xs font-mono border border-gray-300 rounded-lg bg-white" />
+                </div>
+                ${pkg.taxMode === 'include' ? `
+                  <div>
+                    <label class="block text-[10px] font-semibold text-gray-600 mb-1">Target Total Termasuk PPN (Rp)</label>
+                    <input type="number" value="${pkg.targetTotalInclude}" oninput="updatePackage('${pkg.id}','targetTotalInclude',parseNum(this.value))" class="w-full px-2.5 py-1.5 text-xs font-mono font-bold border border-blue-300 rounded-lg bg-blue-50/40" />
+                  </div>
+                ` : `
+                  <div>
+                    <label class="block text-[10px] font-semibold text-gray-600 mb-1">Nilai DPP ${state.abonemenLabel} (Rp)</label>
+                    <input type="number" value="${pkg.dppExclude}" oninput="updatePackage('${pkg.id}','dppExclude',parseNum(this.value))" class="w-full px-2.5 py-1.5 text-xs font-mono border border-gray-300 rounded-lg bg-white" />
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+            <label class="flex items-center gap-2 text-[11px] text-gray-600 cursor-pointer">
+              <input type="checkbox" ${pkg.psbSeparate ? 'checked' : ''} onchange="updatePackage('${pkg.id}','psbSeparate',this.checked,true)" class="rounded text-[#1E40AF]" />
+              <span>Biaya PSB terpisah sebagai OTC (tidak digabung dalam PPN ${state.abonemenLabel})</span>
+            </label>
+
+            <!-- Ringkasan Otomatis -->
+            <div class="bg-white border border-gray-200 rounded-lg p-3 text-xs space-y-1 tabular-nums">
+              <div class="flex justify-between text-gray-600"><span>DPP (${state.abonemenLabel} sebelum PPN)</span><span class="font-semibold">${formatRupiah(calc.dpp)}</span></div>
+              ${pkg.taxMode !== 'none' ? `<div class="flex justify-between text-gray-600"><span>PAJAK PPN (${pkg.taxRate}%)</span><span class="font-semibold">${formatRupiah(calc.ppn)}</span></div>` : ''}
+              ${calc.basePSB > 0 ? `<div class="flex justify-between text-gray-600"><span>Total Biaya PSB (OTC)</span><span class="font-semibold">${formatRupiah(calc.basePSB)}</span></div>` : ''}
+              <div class="flex justify-between text-[#0F172A] font-bold pt-1 border-t border-gray-200"><span>TOTAL BIAYA</span><span class="text-[#1E40AF]">${formatRupiah(calc.total)}</span></div>
+              <div class="text-[11px] italic text-gray-500 pt-0.5">Terbilang: ${terbilang(calc.total)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.innerHTML = `
+        <!-- BAGIAN 1: DETAIL SURAT -->
+        <section id="sec-detail" class="space-y-3 scroll-mt-4">
+          <div class="flex items-center justify-between border-b border-gray-200 pb-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">1. Detail Surat</h2>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Nomor Surat</label>
+              <div class="flex gap-1.5">
+                <input type="text" value="${escapeHTML(state.nomorSurat)}" oninput="updateField('nomorSurat',this.value)" class="flex-1 px-2.5 py-1.5 text-xs font-mono border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+                <button type="button" onclick="incrementNomorSurat()" title="Auto +1 Nomor Urut" class="px-2.5 py-1.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-lg">+1</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Lampiran</label>
+              <input type="text" value="${escapeHTML(state.lampiran)}" oninput="updateField('lampiran',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Perihal</label>
+              <input type="text" value="${escapeHTML(state.perihal)}" oninput="updateField('perihal',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Tanggal Surat <span class="text-gray-400 font-normal">(${formatTanggalID(state.tanggalSurat)})</span></label>
+              <input type="date" value="${escapeHTML(state.tanggalSurat)}" oninput="updateField('tanggalSurat',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Kepada Yth</label>
+              <input type="text" value="${escapeHTML(state.kepadaYth)}" oninput="updateField('kepadaYth',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Tempat</label>
+              <input type="text" value="${escapeHTML(state.tempat)}" oninput="updateField('tempat',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div class="sm:col-span-2">
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[11px] font-semibold text-gray-600">Instansi / Sekolah <span class="text-gray-400 font-normal">(Label Arsip &amp; Nama PDF)</span></label>
+                <label class="inline-flex items-center gap-1.5 text-[11px] text-gray-600 cursor-pointer">
+                  <input type="checkbox" ${state.showInstansiInLetter ? 'checked' : ''} onchange="toggleBoolOption('showInstansiInLetter',this.checked)" class="rounded text-[#1E40AF]" />
+                  <span>Tampilkan di surat</span>
+                </label>
+              </div>
+              <input type="text" value="${escapeHTML(state.instansi)}" oninput="updateField('instansi',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Paragraf Pembuka</label>
+              <textarea rows="4" oninput="updateField('paragrafPembuka',this.value)" class="w-full px-2.5 py-1.5 text-xs leading-relaxed border border-gray-300 rounded-lg focus:outline-none focus:border-[#1E40AF]">${escapeHTML(state.paragrafPembuka)}</textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- BAGIAN 2: PAKET & BIAYA -->
+        <section id="sec-paket" class="space-y-3 scroll-mt-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">2. Paket &amp; Biaya</h2>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="text-gray-500">Label kolom:</span>
+              <button type="button" onclick="updateField('abonemenLabel','Abonemen',true)" class="px-2 py-0.5 rounded border ${state.abonemenLabel === 'Abonemen' ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-gray-600 border-gray-300'}">Abonemen</button>
+              <button type="button" onclick="updateField('abonemenLabel','Abodemen',true)" class="px-2 py-0.5 rounded border ${state.abonemenLabel === 'Abodemen' ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-gray-600 border-gray-300'}">Abodemen</button>
+            </div>
+          </div>
+          ${packagesHTML}
+          <button type="button" onclick="addPackage()" class="w-full py-2 text-xs font-bold text-[#0F172A] bg-white hover:bg-gray-50 border border-dashed border-gray-400 rounded-xl transition">
+            + Tambah Paket Baru
+          </button>
+        </section>
+
+        <!-- BAGIAN 3: CATATAN & SYARAT KETENTUAN -->
+        <section id="sec-note" class="space-y-3 scroll-mt-4">
+          <div class="border-b border-gray-200 pb-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">3. Catatan &amp; Syarat Ketentuan</h2>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Judul Catatan</label>
+            <input type="text" value="${escapeHTML(state.noteTitle)}" oninput="updateField('noteTitle',this.value)" class="w-full px-2.5 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg" />
+          </div>
+          <div class="space-y-2">
+            ${state.notes.map((n, i) => `
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-gray-400 w-4 text-right">${i + 1}.</span>
+                <input type="text" value="${escapeHTML(n)}" oninput="updateArr('notes',${i},this.value)" class="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg" />
+                <button type="button" onclick="removeArr('notes',${i})" class="text-red-500 font-bold px-1.5">&times;</button>
+              </div>
+            `).join('')}
+            <button type="button" onclick="addArr('notes')" class="text-xs font-semibold text-[#1E40AF] hover:underline">+ Tambah Poin Catatan</button>
+          </div>
+          <div class="pt-2 space-y-2">
+            <label class="block text-[11px] font-semibold text-gray-600">Syarat dan Ketentuan</label>
+            ${state.terms.map((t, i) => `
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-gray-400 w-4 text-right">${i + 1}.</span>
+                <input type="text" value="${escapeHTML(t)}" oninput="updateArr('terms',${i},this.value)" class="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg" />
+                <button type="button" onclick="removeArr('terms',${i})" class="text-red-500 font-bold px-1.5">&times;</button>
+              </div>
+            `).join('')}
+            <button type="button" onclick="addArr('terms')" class="text-xs font-semibold text-[#1E40AF] hover:underline">+ Tambah Syarat &amp; Ketentuan</button>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Paragraf Penutup</label>
+            <textarea rows="3" oninput="updateField('paragrafPenutup',this.value)" class="w-full px-2.5 py-1.5 text-xs leading-relaxed border border-gray-300 rounded-lg">${escapeHTML(state.paragrafPenutup)}</textarea>
+          </div>
+        </section>
+
+        <!-- BAGIAN 4: TTD, COVER & LOGO ASLI -->
+        <section id="sec-ttd" class="space-y-4 scroll-mt-4 pb-4">
+          <div class="border-b border-gray-200 pb-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#0F172A]">4. TTD, Cover &amp; Logo Asli</h2>
+          </div>
+
+          <!-- Pengaturan Logo Asli -->
+          <div class="bg-gray-50 border border-gray-200 rounded-xl p-3.5 space-y-3"
+               ondragover="event.preventDefault(); this.classList.add('border-[#1E40AF]','bg-blue-50/40');"
+               ondragleave="this.classList.remove('border-[#1E40AF]','bg-blue-50/40');"
+               ondrop="event.preventDefault(); this.classList.remove('border-[#1E40AF]','bg-blue-50/40'); if(event.dataTransfer.files[0]) processLogoFile(event.dataTransfer.files[0]);">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#0F172A]">Logo Asli PT Tirta Bhumi Indonesia</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${logoStatus.isDataURL ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${logoStatus.isDataURL ? `Aktif: ${escapeHTML(logoStatus.fileName)}` : 'Menunggu file Tirta_Bhumi_Indonesia_white.png'}
+              </span>
+            </div>
+
+            <div class="bg-[#000000] rounded-lg p-3 flex items-center justify-center min-h-[64px]">
+              ${buildLogoImgHTML(state.logoHeightKop || 46)}
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="triggerLogoUpload()" class="flex-1 py-2 px-3 text-xs font-semibold bg-[#0F172A] hover:bg-neutral-800 text-white rounded-lg transition">
+                Upload / Ganti File Logo Asli
+              </button>
+              <button type="button" onclick="resetLogoToLocalPath()" class="py-2 px-3 text-xs font-semibold bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg transition">
+                Reset ke Path Lokal
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <div class="flex justify-between text-[11px] text-gray-600 mb-1"><span>Tinggi Logo Kop Surat</span><span class="font-mono font-bold">${state.logoHeightKop}px</span></div>
+                <input type="range" min="32" max="80" value="${state.logoHeightKop}" oninput="updateField('logoHeightKop',Number(this.value))" class="w-full accent-[#1E40AF]" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-gray-600 mb-1"><span>Tinggi Logo Navbar</span><span class="font-mono font-bold">${state.logoHeightNavbar}px</span></div>
+                <input type="range" min="28" max="48" value="${state.logoHeightNavbar}" oninput="updateLogoNavbarHeight(Number(this.value))" class="w-full accent-[#1E40AF]" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1.5">Gaya Header Kop Surat A4</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="updateField('headerStyle','banner',true)" class="py-1.5 text-xs font-semibold rounded-lg border transition ${state.headerStyle === 'banner' ? 'bg-[#000000] text-white border-[#000000]' : 'bg-white text-gray-700 border-gray-300'}">Banner Hitam Penuh</button>
+                <button type="button" onclick="updateField('headerStyle','box-left',true)" class="py-1.5 text-xs font-semibold rounded-lg border transition ${state.headerStyle === 'box-left' ? 'bg-[#000000] text-white border-[#000000]' : 'bg-white text-gray-700 border-gray-300'}">Kotak Hitam Kiri</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Penandatangan -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Nama Penandatangan</label>
+              <input type="text" value="${escapeHTML(state.namaPenandatangan)}" oninput="updateField('namaPenandatangan',this.value); syncNavbarSigner();" class="w-full px-2.5 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Jabatan</label>
+              <input type="text" value="${escapeHTML(state.jabatanPenandatangan)}" oninput="updateField('jabatanPenandatangan',this.value); syncNavbarSigner();" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Nama Perusahaan</label>
+              <input type="text" value="${escapeHTML(state.namaPerusahaan)}" oninput="updateField('namaPerusahaan',this.value)" class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg" />
+            </div>
+          </div>
+
+          <!-- Upload TTD -->
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="px-3 py-1.5 text-xs font-semibold bg-white hover:bg-gray-50 border border-gray-300 rounded-lg cursor-pointer transition">
+              Upload TTD / Stempel (PNG)
+              <input type="file" accept="image/*" class="hidden" onchange="handleSignatureUpload(event)" />
+            </label>
+            ${signatureDataURL ? `<button type="button" onclick="removeSignature()" class="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg">Hapus TTD</button>` : ''}
+          </div>
+
+          <!-- Toggle Halaman -->
+          <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-2 text-xs text-gray-700">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Sertakan Halaman Cover (Format 2–3 Halaman)</span>
+              <input type="checkbox" ${state.includeCover ? 'checked' : ''} onchange="toggleBoolOption('includeCover',this.checked)" class="rounded text-[#1E40AF]" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Tambah Pemisah Halaman Sebelum Note (Hal. 2)</span>
+              <input type="checkbox" ${state.forcePageBreakBeforeNote ? 'checked' : ''} onchange="toggleBoolOption('forcePageBreakBeforeNote',this.checked)" class="rounded text-[#1E40AF]" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Tampilkan Footer Nomor Halaman &amp; Nama PT</span>
+              <input type="checkbox" ${state.showFooter ? 'checked' : ''} onchange="toggleBoolOption('showFooter',this.checked)" class="rounded text-[#1E40AF]" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Tampilkan Terbilang di Bawah Tabel</span>
+              <input type="checkbox" ${state.showTerbilang ? 'checked' : ''} onchange="toggleBoolOption('showTerbilang',this.checked)" class="rounded text-[#1E40AF]" />
+            </label>
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER PRATINJAU A4 (PANEL KANAN)
+    // =========================================================================
+    function renderLetterHeader() {
+      const h = state.logoHeightKop || 46;
+      if (state.headerStyle === 'box-left') {
+        return `
+          <div class="flex items-stretch justify-between border-b-2 border-[#0F172A] mb-6">
+            <div class="bg-[#000000] px-6 py-4 flex items-center justify-center shrink-0">
+              ${buildLogoImgHTML(h)}
+            </div>
+            <div class="flex flex-col justify-center items-end px-4 py-2 text-right">
+              <div class="text-xs font-bold text-[#0F172A] uppercase tracking-wider">${escapeHTML(state.namaPerusahaan)}</div>
+              <div class="text-[10.5px] text-gray-500 mt-0.5">${formatTanggalID(state.tanggalSurat)}</div>
+            </div>
+          </div>
+        `;
+      }
+      // Default: Banner Hitam Penuh
+      return `
+        <div class="bg-[#000000] px-10 py-5 flex items-center justify-between mb-6 shrink-0" style="margin:-36px -44px 24px -44px;">
+          <div class="flex items-center">${buildLogoImgHTML(h)}</div>
+          <div class="text-right">
+            <div class="text-[10px] font-bold tracking-[0.2em] text-neutral-300 uppercase">Dokumen Resmi</div>
+            <div class="text-[10px] font-mono text-neutral-400 mt-0.5">${escapeHTML(state.nomorSurat)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDocFooter(num) {
+      if (!state.showFooter) return '';
+      return `
+        <div class="mt-auto pt-3 border-t border-gray-200 flex items-center justify-between text-[10px] text-gray-500">
+          <span class="font-semibold text-gray-700">${escapeHTML(state.namaPerusahaan)}</span>
+          <span class="font-semibold text-gray-700">Halaman ${num}</span>
+        </div>
+      `;
+    }
+
+    function renderPackageTableForPrint(pkg, pIdx) {
+      const calc = calcPackage(pkg);
+      const letter = String.fromCharCode(65 + pIdx);
+      const rowCount = pkg.items.length || 1;
+      const colLabel = state.abonemenLabel || 'Abonemen';
+
+      const rows = pkg.items.map((it, i) => {
+        if (pkg.mode === 'bundling') {
+          return `
+            <tr>
+              <td class="text-center w-8 text-gray-600">${i + 1}</td>
+              <td class="font-medium text-[#0F172A]">${escapeHTML(it.produk)}</td>
+              <td class="text-center w-16 tabular-nums">${escapeHTML(it.bandwidth || '-')}</td>
+              <td class="text-center w-10 tabular-nums">${escapeHTML(it.qty)}</td>
+              <td class="text-center w-14">${escapeHTML(it.satuan)}</td>
+              ${i === 0 ? `
+                <td rowspan="${rowCount}" class="text-right font-semibold tabular-nums whitespace-nowrap w-24 align-middle">${calc.basePSB > 0 ? formatRupiah(calc.basePSB) : '-'}</td>
+                <td rowspan="${rowCount}" class="text-right font-semibold tabular-nums whitespace-nowrap w-28 align-middle">${formatRupiah(calc.dpp)}</td>
+              ` : ''}
+            </tr>
+          `;
+        }
+        return `
+          <tr>
+            <td class="text-center w-8 text-gray-600">${i + 1}</td>
+            <td class="font-medium text-[#0F172A]">${escapeHTML(it.produk)}</td>
+            <td class="text-center w-16 tabular-nums">${escapeHTML(it.bandwidth || '-')}</td>
+            <td class="text-center w-10 tabular-nums">${escapeHTML(it.qty)}</td>
+            <td class="text-center w-14">${escapeHTML(it.satuan)}</td>
+            <td class="text-right tabular-nums whitespace-nowrap w-24">${Number(it.psb) > 0 ? formatRupiah(it.psb) : '-'}</td>
+            <td class="text-right tabular-nums whitespace-nowrap w-28">${formatRupiah(it.abonemen)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="mb-4">
+          <div class="text-[11.5px] font-bold text-[#0F172A] mb-1.5">${letter}. ${escapeHTML(pkg.title)}</div>
+          <table class="sph-doc-table">
+            <thead>
+              <tr>
+                <th class="w-8">No</th>
+                <th style="text-align:left">Produk</th>
+                <th class="w-16">Bandwidth</th>
+                <th class="w-10">Qty</th>
+                <th class="w-14">Satuan</th>
+                <th class="w-24">Biaya PSB</th>
+                <th class="w-28">${colLabel}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows}
+              ${pkg.taxMode !== 'none' ? `
+                <tr class="row-ppn">
+                  <td colspan="6" class="text-right">PAJAK PPN (${pkg.taxRate}%)</td>
+                  <td class="text-right tabular-nums whitespace-nowrap">${formatRupiah(calc.ppn)}</td>
+                </tr>
+              ` : ''}
+              <tr class="row-total">
+                <td colspan="6" class="text-right">TOTAL</td>
+                <td class="text-right tabular-nums whitespace-nowrap">${formatRupiah(calc.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+          ${calc.basePSB > 0 && pkg.psbSeparate ? `<div class="text-[10px] text-gray-500 mt-1">Biaya PSB (OTC satu kali): <span class="font-semibold text-gray-700">${formatRupiah(calc.basePSB)}</span></div>` : ''}
+          ${state.showTerbilang ? `<div class="text-[10px] italic text-gray-600 mt-1">Terbilang: <span class="font-medium">${terbilang(calc.total)}</span></div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderNotesAndSignBlock() {
+      const sigHTML = signatureDataURL
+        ? `<img src="${signatureDataURL}" alt="Tanda Tangan" class="h-14 w-auto object-contain my-1 block" />`
+        : `<div class="h-14"></div>`;
+
+      return `
+        <div class="mt-3 mb-3">
+          <div class="text-[11px] font-bold text-[#0F172A] mb-1">${escapeHTML(state.noteTitle)}</div>
+          <ol class="list-decimal list-inside space-y-0.5 text-[10.8px] text-gray-700 leading-snug">
+            ${state.notes.filter(Boolean).map(n => `<li>${escapeHTML(n)}</li>`).join('')}
+          </ol>
+        </div>
+
+        <div class="mb-3">
+          <div class="text-[11px] font-bold text-[#0F172A] mb-1">Syarat dan Ketentuan:</div>
+          <ol class="list-decimal list-inside space-y-0.5 text-[10.8px] text-gray-700 leading-snug">
+            ${state.terms.filter(Boolean).map(t => `<li>${escapeHTML(t)}</li>`).join('')}
+          </ol>
+        </div>
+
+        <p class="text-[10.8px] text-gray-700 leading-relaxed text-justify mb-5">${escapeHTML(state.paragrafPenutup)}</p>
+
+        <div class="w-60">
+          <div class="text-[11px] text-gray-700">Hormat kami,</div>
+          <div class="text-[11px] font-bold text-[#0F172A] mb-1">${escapeHTML(state.namaPerusahaan)}</div>
+          ${sigHTML}
+          <div class="border-t border-[#0F172A] pt-1">
+            <div class="text-[11.5px] font-bold text-[#0F172A]">${escapeHTML(state.namaPenandatangan)}</div>
+            <div class="text-[10.5px] text-gray-600">${escapeHTML(state.jabatanPenandatangan)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPreview() {
+      const wrapper = document.getElementById('preview-zoom-wrapper');
+      if (!wrapper) return;
+
+      const pages = [];
+
+      // Cover Opsional
+      if (state.includeCover) {
+        pages.push(`
+          <div class="a4-page justify-between" style="padding:0;">
+            <div class="bg-[#000000] text-white px-14 pt-16 pb-20">
+              <div class="mb-24">${buildLogoImgHTML(Math.max(52, state.logoHeightKop || 52))}</div>
+              <div class="w-14 h-1 bg-[#1E40AF] mb-6"></div>
+              <h1 class="text-[42px] font-extrabold leading-tight tracking-tight mb-3">Surat Penawaran<br/>Harga</h1>
+              <p class="text-sm text-neutral-300">${escapeHTML(state.perihal)}</p>
+            </div>
+            <div class="px-14 py-12 flex-1 flex flex-col justify-center bg-white">
+              <div class="border border-gray-200 rounded-xl p-8 bg-gray-50 space-y-5">
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-widest text-[#1E40AF] mb-1">Kepada Yth.</div>
+                  <div class="text-xl font-bold text-[#0F172A]">${escapeHTML(state.instansi || state.kepadaYth)}</div>
+                  <div class="text-xs text-gray-600 mt-0.5">${escapeHTML(state.kepadaYth)} &bull; ${escapeHTML(state.tempat)}</div>
+                </div>
+                <div class="grid grid-cols-2 gap-6 pt-4 border-t border-gray-200">
+                  <div>
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Nomor Surat</div>
+                    <div class="text-sm font-bold font-mono text-[#0F172A] mt-0.5">${escapeHTML(state.nomorSurat)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Tanggal</div>
+                    <div class="text-sm font-bold text-[#0F172A] mt-0.5">${formatTanggalID(state.tanggalSurat)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="px-14 py-7 border-t border-gray-200 flex justify-between items-center bg-white text-xs">
+              <span class="font-bold text-[#0F172A]">${escapeHTML(state.namaPerusahaan)}</span>
+              <span class="text-gray-400 uppercase tracking-widest text-[10px]">Surat Penawaran Resmi</span>
+            </div>
+          </div>
+        `);
+      }
+
+      const tablesHTML = state.packages.map((p, i) => renderPackageTableForPrint(p, i)).join('');
+      const metaAndOpening = `
+        <div class="text-center mb-5">
+          <h2 class="text-[16px] font-extrabold tracking-wide uppercase text-[#0F172A] inline-block border-b-2 border-[#0F172A] pb-1">SURAT PENAWARAN HARGA</h2>
+        </div>
+
+        <div class="flex justify-between items-start text-[11px] mb-4">
+          <table class="leading-relaxed">
+            <tr><td class="w-20 text-gray-500">Nomor</td><td class="w-3">:</td><td class="font-semibold font-mono text-[#0F172A]">${escapeHTML(state.nomorSurat)}</td></tr>
+            <tr><td class="text-gray-500">Lampiran</td><td>:</td><td>${escapeHTML(state.lampiran)}</td></tr>
+            <tr><td class="text-gray-500">Perihal</td><td>:</td><td class="font-semibold text-[#0F172A]">${escapeHTML(state.perihal)}</td></tr>
+          </table>
+          <div class="text-right text-gray-600 font-medium">${formatTanggalID(state.tanggalSurat)}</div>
+        </div>
+
+        <div class="text-[11px] mb-3 leading-snug">
+          <div>Kepada Yth,</div>
+          <div class="font-bold text-[#0F172A]">${escapeHTML(state.kepadaYth)}</div>
+          ${state.showInstansiInLetter && state.instansi ? `<div class="font-semibold text-gray-800">${escapeHTML(state.instansi)}</div>` : ''}
+          <div>${escapeHTML(state.tempat)}</div>
+        </div>
+
+        <div class="text-[10.8px] text-gray-700 leading-relaxed text-justify mb-4 space-y-1.5">
+          <p class="font-semibold text-[#0F172A]">Dengan hormat,</p>
+          <p>${escapeHTML(state.paragrafPembuka)}</p>
+          <p>Adapun pilihan paket sebagai berikut:</p>
+        </div>
+      `;
+
+      if (state.forcePageBreakBeforeNote) {
+        pages.push(`
+          <div class="a4-page" style="padding:36px 44px;">
+            ${renderLetterHeader()}
+            ${metaAndOpening}
+            ${tablesHTML}
+            ${renderDocFooter(pages.length + 1)}
+          </div>
+        `);
+        pages.push(`
+          <div class="a4-page" style="padding:36px 44px;">
+            ${renderLetterHeader()}
+            ${renderNotesAndSignBlock()}
+            ${renderDocFooter(pages.length + 1)}
+          </div>
+        `);
+      } else {
+        pages.push(`
+          <div class="a4-page" style="padding:36px 44px;">
+            ${renderLetterHeader()}
+            ${metaAndOpening}
+            ${tablesHTML}
+            ${renderNotesAndSignBlock()}
+            ${renderDocFooter(pages.length + 1)}
+          </div>
+        `);
+      }
+
+      wrapper.innerHTML = pages.join('');
+      document.getElementById('preview-page-info').textContent = `Halaman 1 dari ${pages.length}`;
+      document.getElementById('quick-cover-toggle').checked = !!state.includeCover;
+      applyZoom();
+    }
+
+    // =========================================================================
+    // AKSI FORM
+    // =========================================================================
+    function updateField(key, val, rerender = false) {
+      state[key] = val;
+      saveDraft();
+      if (rerender) renderEditorForm();
+      renderPreview();
+    }
+
+    function updateLogoNavbarHeight(val) {
+      state.logoHeightNavbar = val;
+      saveDraft();
+      updateNavbarLogoAndStatus();
+      renderEditorForm();
+    }
+
+    function toggleBoolOption(key, checked) {
+      state[key] = checked;
+      saveDraft();
+      renderEditorForm();
+      renderPreview();
+    }
+
+    function syncNavbarSigner() {
+      const nameEl = document.getElementById('nav-signer-name');
+      const roleEl = document.getElementById('nav-signer-role');
+      const avEl   = document.getElementById('nav-signer-avatar');
+      if (nameEl) nameEl.textContent = state.namaPenandatangan || 'Penandatangan';
+      if (roleEl) roleEl.textContent = state.jabatanPenandatangan || '';
+      if (avEl) {
+        const parts = (state.namaPenandatangan || 'MM').trim().split(/\s+/);
+        avEl.textContent = parts.slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || 'TBI';
+      }
+    }
+
+    function incrementNomorSurat() {
+      const match = String(state.nomorSurat || '').match(/^(\d+)(.*)$/);
+      if (match) {
+        const num = parseInt(match[1], 10) + 1;
+        state.nomorSurat = String(num).padStart(match[1].length, '0') + match[2];
+      } else {
+        state.nomorSurat = '0113/TBI-13/12/2026';
+      }
+      saveDraft();
+      renderEditorForm();
+      renderPreview();
+      showToast(`Nomor surat dinaikkan ke ${state.nomorSurat}`, 'info');
+    }
+
+    function addPackage() {
+      state.packages.push({
+        id: uid(),
+        title: 'Paket Layanan Tambahan',
+        mode: 'bundling',
+        taxMode: 'include',
+        taxRate: 11,
+        psbSeparate: true,
+        biayaPSB: 0,
+        targetTotalInclude: 1000000,
+        dppExclude: 900901,
+        items: [{ id: uid(), produk: 'Layanan Internet', bandwidth: '-', qty: '1', satuan: 'Unit', psb: 0, abonemen: 0 }],
+      });
+      saveDraft(); renderEditorForm(); renderPreview();
+    }
+    function removePackage(id) {
+      openConfirm('Hapus Paket?', 'Paket ini akan dihapus dari SPH.', () => {
+        state.packages = state.packages.filter(p => p.id !== id);
+        saveDraft(); renderEditorForm(); renderPreview();
+      });
+    }
+    function updatePackage(id, key, val, rerender = false) {
+      const pkg = state.packages.find(p => p.id === id);
+      if (!pkg) return;
+      pkg[key] = val;
+      saveDraft();
+      if (rerender) renderEditorForm();
+      renderPreview();
+    }
+    function addItem(pkgId) {
+      const pkg = state.packages.find(p => p.id === pkgId);
+      if (!pkg) return;
+      pkg.items.push({ id: uid(), produk: '', bandwidth: '-', qty: '1', satuan: 'Unit', psb: 0, abonemen: 0 });
+      saveDraft(); renderEditorForm(); renderPreview();
+    }
+    function removeItem(pkgId, itemId) {
+      const pkg = state.packages.find(p => p.id === pkgId);
+      if (!pkg) return;
+      pkg.items = pkg.items.filter(i => i.id !== itemId);
+      saveDraft(); renderEditorForm(); renderPreview();
+    }
+    function updateItem(pkgId, itemId, key, val) {
+      const pkg = state.packages.find(p => p.id === pkgId);
+      if (!pkg) return;
+      const it = pkg.items.find(i => i.id === itemId);
+      if (!it) return;
+      it[key] = val;
+      saveDraft(); renderPreview();
+    }
+
+    function updateArr(key, idx, val) { state[key][idx] = val; saveDraft(); renderPreview(); }
+    function addArr(key) { state[key].push(''); saveDraft(); renderEditorForm(); renderPreview(); }
+    function removeArr(key, idx) { state[key].splice(idx, 1); saveDraft(); renderEditorForm(); renderPreview(); }
+
+    function handleSignatureUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        signatureDataURL = e.target.result;
+        try { localStorage.setItem(KEY_SIG_DATAURL, signatureDataURL); } catch {}
+        renderEditorForm(); renderPreview();
+        showToast('Gambar TTD/Stempel berhasil dipasang', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+    function removeSignature() {
+      signatureDataURL = '';
+      localStorage.removeItem(KEY_SIG_DATAURL);
+      renderEditorForm(); renderPreview();
+    }
+
+    function saveCurrentSPH() {
+      const list = getArchive();
+      list.unshift({
+        id: uid(),
+        savedAt: new Date().toISOString(),
+        nomor: state.nomorSurat,
+        tanggal: state.tanggalSurat,
+        tujuan: state.instansi || state.kepadaYth,
+        perihal: state.perihal,
+        total: getGrandTotal(),
+        data: JSON.parse(JSON.stringify(state)),
+      });
+      setArchive(list);
+      showToast(`SPH ${state.nomorSurat} disimpan ke Daftar SPH`, 'success');
+    }
+
+    function createNewSPH() {
+      incrementNomorSurat();
+      state.tanggalSurat = new Date().toISOString().slice(0, 10);
+      saveDraft(); renderEditorForm(); renderPreview();
+    }
+
+    // =========================================================================
+    // EKSPOR PDF & PRINT
+    // =========================================================================
+    function handlePrintAction() {
+      const safeName = `SPH_${state.nomorSurat.replace(/[^\w\-]/g,'-')}.pdf`;
+      addDownloadLog('Print', safeName);
+      window.print();
+    }
+
+    async function exportToPDF() {
+      const btn = document.getElementById('btn-download-pdf');
+      const txt = document.getElementById('btn-download-text');
+      const pages = document.querySelectorAll('#preview-zoom-wrapper .a4-page');
+      if (!pages.length) return;
+
+      btn.disabled = true;
+      btn.classList.add('opacity-75', 'cursor-wait');
+
+      const wrapper = document.getElementById('preview-zoom-wrapper');
+      const prevTransform = wrapper.style.transform;
+      const prevMargin = wrapper.style.marginBottom;
+      wrapper.style.transform = 'none';
+      wrapper.style.marginBottom = '0px';
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+        for (let i = 0; i < pages.length; i++) {
+          txt.textContent = `Membuat PDF ${i + 1}/${pages.length}...`;
+          const canvas = await html2canvas(pages[i], {
+            scale: 2.5,
+            useCORS: true,
+            allowTaint: false,
+            backgroundColor: '#ffffff',
+            logging: false,
+          });
+          const img = canvas.toDataURL('image/jpeg', 0.95);
+          if (i > 0) pdf.addPage();
+          pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        }
+
+        const safeNomor = state.nomorSurat.replace(/[^\w\-]+/g, '-');
+        const safeClient = (state.instansi || state.kepadaYth || 'Pelanggan').replace(/[^\w\s\-]+/g, '').trim().replace(/\s+/g, '-');
+        const fileName = `SPH_${safeNomor}_${safeClient}.pdf`;
+        pdf.save(fileName);
+        addDownloadLog('PDF', fileName);
+        showToast(`PDF berhasil diunduh: ${fileName}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Ekspor PDF terhalang keamanan file lokal (CORS). Silakan upload file logo sekali lewat tombol "Logo Asli" agar ekspor PDF selalu tajam & menyertakan logo!', 'error');
+      } finally {
+        wrapper.style.transform = prevTransform;
+        wrapper.style.marginBottom = prevMargin;
+        txt.textContent = 'Download PDF (A4)';
+        btn.disabled = false;
+        btn.classList.remove('opacity-75', 'cursor-wait');
+      }
+    }
+
+    // =========================================================================
+    // VIEW 2: DAFTAR SPH
+    // =========================================================================
+    function renderSPHListTable() {
+      const tbody = document.getElementById('sph-list-tbody');
+      const q = (document.getElementById('list-search-input')?.value || '').toLowerCase();
+      const list = getArchive().filter(x =>
+        (x.nomor || '').toLowerCase().includes(q) ||
+        (x.tujuan || '').toLowerCase().includes(q) ||
+        (x.perihal || '').toLowerCase().includes(q)
+      );
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-gray-400">Belum ada SPH tersimpan.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(x => `
+        <tr class="hover:bg-gray-50">
+          <td class="py-3 px-4 font-mono font-semibold text-[#0F172A]">${escapeHTML(x.nomor)}</td>
+          <td class="py-3 px-4 text-gray-600">${formatTanggalID(x.tanggal)}</td>
+          <td class="py-3 px-4 font-medium text-gray-800">${escapeHTML(x.tujuan)}</td>
+          <td class="py-3 px-4 text-gray-600">${escapeHTML(x.perihal)}</td>
+          <td class="py-3 px-4 text-right font-semibold tabular-nums text-[#1E40AF]">${formatRupiah(x.total)}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="openSPHFromArchive('${x.id}')" class="px-2 py-1 rounded bg-blue-50 text-[#1E40AF] font-semibold hover:bg-blue-100">Edit</button>
+            <button type="button" onclick="duplicateSPHFromArchive('${x.id}')" class="px-2 py-1 rounded bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200">Duplikat +1</button>
+            <button type="button" onclick="deleteSPHFromArchive('${x.id}')" class="px-2 py-1 rounded bg-red-50 text-red-600 font-semibold hover:bg-red-100">Hapus</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    function openSPHFromArchive(id) {
+      const item = getArchive().find(x => x.id === id);
+      if (!item) return;
+      state = JSON.parse(JSON.stringify(item.data));
+      saveDraft(); renderEditorForm(); renderPreview(); syncNavbarSigner(); updateNavbarLogoAndStatus();
+      switchMainView('builder');
+      showToast(`Membuka ${item.nomor}`, 'info');
+    }
+    function duplicateSPHFromArchive(id) {
+      const item = getArchive().find(x => x.id === id);
+      if (!item) return;
+      state = JSON.parse(JSON.stringify(item.data));
+      incrementNomorSurat();
+      switchMainView('builder');
+    }
+    function deleteSPHFromArchive(id) {
+      openConfirm('Hapus SPH?', 'Arsip ini akan dihapus dari Daftar SPH.', () => {
+        setArchive(getArchive().filter(x => x.id !== id));
+        renderSPHListTable();
+      });
+    }
+    function exportArchiveJSON() {
+      const blob = new Blob([JSON.stringify(getArchive(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `Arsip_SPH_TBI_${new Date().toISOString().slice(0,10)}.json`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON berhasil diekspor', 'success');
+    }
+    function importArchiveJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error();
+          setArchive(parsed); renderSPHListTable();
+          showToast(`${parsed.length} arsip berhasil diimpor`, 'success');
+        } catch { showToast('File JSON tidak valid', 'error'); }
+      };
+      r.readAsText(file);
+    }
+
+    // =========================================================================
+    // VIEW 3: TEMPLATE PAKET
+    // =========================================================================
+    function renderTemplatesGrid() {
+      const grid = document.getElementById('templates-grid');
+      const list = getTemplates();
+      grid.innerHTML = list.map(t => `
+        <div class="bg-white border border-gray-200 rounded-xl p-4 flex flex-col justify-between gap-3 shadow-xs">
+          <div>
+            <h3 class="text-sm font-bold text-[#0F172A] mb-1">${escapeHTML(t.name)}</h3>
+            <p class="text-xs text-gray-500 leading-relaxed">${escapeHTML(t.desc)}</p>
+          </div>
+          <div class="flex items-center justify-between pt-3 border-t border-gray-100">
+            <span class="text-xs font-bold text-[#1E40AF] tabular-nums">${formatRupiah(calcPackage(t.pkg).total)}</span>
+            <button type="button" onclick="applyTemplate('${t.id}')" class="px-3 py-1.5 text-xs font-semibold bg-[#0F172A] hover:bg-neutral-800 text-white rounded-lg transition">Gunakan Template</button>
+          </div>
+        </div>
+      `).join('');
+    }
+    function applyTemplate(id) {
+      const tpl = getTemplates().find(t => t.id === id);
+      if (!tpl) return;
+      const cloned = JSON.parse(JSON.stringify(tpl.pkg));
+      cloned.id = uid();
+      cloned.items = (cloned.items || []).map(i => ({ ...i, id: uid() }));
+      state.packages = [cloned];
+      saveDraft(); renderEditorForm(); renderPreview();
+      switchMainView('builder');
+      showToast(`Template "${tpl.name}" diterapkan`, 'success');
+    }
+    function saveActivePackageAsTemplate() {
+      if (!state.packages.length) return;
+      const pkg = JSON.parse(JSON.stringify(state.packages[0]));
+      const list = getTemplates();
+      list.unshift({
+        id: uid(),
+        name: pkg.title,
+        desc: `${pkg.items.length} item — disimpan dari editor.`,
+        pkg,
+      });
+      setTemplates(list); renderTemplatesGrid();
+      showToast('Paket aktif disimpan sebagai template baru', 'success');
+    }
+
+    // =========================================================================
+    // VIEW 4: RIWAYAT UNDUHAN
+    // =========================================================================
+    function renderDownloadLogs() {
+      const tbody = document.getElementById('download-log-tbody');
+      const logs = getDownloadLogs();
+      if (!logs.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-gray-400">Belum ada riwayat unduhan PDF atau cetak.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = logs.map(l => `
+        <tr class="hover:bg-gray-50">
+          <td class="py-3 px-4 text-gray-500">${escapeHTML(l.time)}</td>
+          <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.type === 'PDF' ? 'bg-blue-100 text-[#1E40AF]' : 'bg-gray-200 text-gray-700'}">${escapeHTML(l.type)}</span></td>
+          <td class="py-3 px-4 font-mono font-semibold text-[#0F172A]">${escapeHTML(l.nomor)}</td>
+          <td class="py-3 px-4 text-gray-700">${escapeHTML(l.tujuan)}</td>
+          <td class="py-3 px-4 text-right font-semibold tabular-nums">${formatRupiah(l.total)}</td>
+          <td class="py-3 px-4 text-gray-500 truncate max-w-[180px]">${escapeHTML(l.fileName)}</td>
+          <td class="py-3 px-4 text-right">
+            <button type="button" onclick="reopenFromDownloadLog('${l.id}')" class="text-[#1E40AF] font-semibold hover:underline">Buka</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    function reopenFromDownloadLog(id) {
+      const log = getDownloadLogs().find(x => x.id === id);
+      if (!log || !log.snapshot) return;
+      state = JSON.parse(JSON.stringify(log.snapshot));
+      saveDraft(); renderEditorForm(); renderPreview(); syncNavbarSigner();
+      switchMainView('builder');
+    }
+    function clearDownloadLogs() {
+      openConfirm('Bersihkan Log?', 'Seluruh riwayat unduhan akan dikosongkan.', () => {
+        localStorage.removeItem(KEY_DOWNLOADS);
+        renderDownloadLogs();
+      });
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadApp();
+      updateNavbarLogoAndStatus();
+      syncNavbarSigner();
+      renderEditorForm();
+      renderPreview();
+      switchMainView('builder');
+      setZoom('fit');
+    });
+  </script>
+</body>
+</html>
